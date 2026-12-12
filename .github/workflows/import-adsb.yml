@@ -1,0 +1,48 @@
+name: Import ADS-B history
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Number of complete UTC days (1–14)
+        default: '14'
+        required: true
+      end:
+        description: Last UTC date (YYYY-MM-DD); blank means yesterday
+        required: false
+        default: ''
+  schedule:
+    - cron: '30 6 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: adsb-import
+  cancel-in-progress: false
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download and filter archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DAYS: ${{ inputs.days || '2' }}
+          END_DATE: ${{ inputs.end || '' }}
+        run: |
+          args=(--days "$DAYS")
+          if [[ -n "$END_DATE" ]]; then args+=(--end "$END_DATE"); fi
+          python scripts/import_adsb.py "${args[@]}"
+      - name: Commit completed days
+        if: always()
+        run: |
+          if [[ ! -d data ]]; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Import recorded ADS-B positions"
+          git pull --rebase
+          git push
