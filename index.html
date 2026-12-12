@@ -1,6 +1,35 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SHFT | Southern Hemisphere Flight Tracker</title><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>body{margin:0;background:#101827;color:#eee;font:16px system-ui}header,section{padding:12px}#map{height:65vh}button,select,input{font:inherit;margin:5px;max-width:95%}a{color:#9cf}</style><header><h1>SHFT</h1>Southern Hemisphere Flight Tracker · development preview</header><section><label>Flight <select id="flight"></select></label><a id="history" target="_blank" rel="noopener">Open flight history</a><p>Import recorded GeoJSON LineString or MultiLineString tracks. No simulated routes are shown.</p><input type="file" id="file" accept=".json,.geojson" multiple><button id="clear">Clear tracks</button><div id="status" role="status">No recorded tracks loaded.</div></section><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SHFT | Southern Hemisphere Flight Tracker</title><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>body{margin:0;background:#101827;color:#eee;font:16px system-ui}header,section{padding:12px}#map{height:65vh}button,select,input{font:inherit;margin:5px;max-width:95%}a{color:#9cf}</style><header><h1>SHFT</h1>Southern Hemisphere Flight Tracker · development preview</header><section><label>Flight <select id="flight"></select></label><a id="history" target="_blank" rel="noopener">Open flight history</a><p>Import recorded GeoJSON LineString or MultiLineString tracks. No simulated routes are shown.</p><input type="file" id="file" accept=".json,.geojson" multiple><button id="clear">Clear tracks</button><div id="status" role="status">No recorded tracks loaded.</div></section><section><h2>Planned ICAO route</h2><label for="route">Paste flight plan route</label><textarea id="route" rows="5" style="display:block;width:95%;font:inherit" placeholder="DCT 3731S15656E 4003S16250E"></textarea><button id="plot">Plot planned route</button><button id="example">Load example</button><button id="clearplan">Clear planned route</button><button id="exportplan" disabled>Export planned GeoJSON</button><p id="planstatus" role="status"></p><small>Orange dashed line: planned coordinate-to-coordinate preview, not ADS-B. Named fixes and airways are not resolved.</small></section><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>
 const flights="DTA745 DTA746 DTA747 DTA748 DTA749 DTA750 SAA222 SAA223 SAA280 SAA281 SAA7080 SAA7081 TAM8058 TAM8059 LAN800 LAN801 LAN804 LAN805 LAN806 LAN807 LAN8058 LAN8059 ANZ30 ANZ31 ANZ161 ANZ162 ANZ175 ANZ176 ANZ177 ANZ178 ANZ3180 ANZ3181 VOZ5020 VOZ5021 MAU440 MAU441 QFA27 QFA28 QFA63 QFA64 QFA321 QFA322 QFA5027 QFA5028".split(" ");
 const flight=document.querySelector("#flight"),historyLink=document.querySelector("#history"),status=document.querySelector("#status");flights.forEach(f=>flight.add(new Option(f,f)));function update(){historyLink.href="https://www.flightaware.com/live/flight/"+flight.value+"/history"}flight.onchange=update;update();
 const map=L.map("map").setView([-48,0],2);L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap contributors",maxZoom:19}).addTo(map);const tracks=L.featureGroup().addTo(map);let count=0;const colors=["#ef4444","#2563eb","#16a34a","#9333ea","#f59e0b"];
 document.querySelector("#file").onchange=async e=>{for(const f of e.target.files){try{const data=JSON.parse(await f.text());const layer=L.geoJSON(data,{filter:x=>["LineString","MultiLineString"].includes(x.geometry?.type),style:{color:colors[count%colors.length],weight:3}});if(!layer.getLayers().length)throw Error("No line tracks");tracks.addLayer(layer);count++;status.textContent=count+" imported track files (source not independently verified).";}catch(err){status.textContent="Import failed: "+f.name+" — "+err.message;}}if(tracks.getLayers().length)map.fitBounds(tracks.getBounds());e.target.value="";};document.querySelector("#clear").onclick=()=>{tracks.clearLayers();count=0;status.textContent="No recorded tracks loaded."};
+function parseRoute(input){
+ const points=[],unresolved=[];
+ for(const token of input.toUpperCase().trim().split(/\s+/)){
+ if(!token||token==="DCT"||token==="ROUTE")continue;
+ const m=token.match(/^(\d{2})(\d{2})?([NS])(\d{3})(\d{2})?([EW])(?:\/([MNK]\d{3,4})([FAS]\d{3,4}))?$/);
+ if(!m){unresolved.push(token);continue;}
+ const [,d,a,h,e,b,k,speed,level]=m;
+ if(Boolean(a)!==Boolean(b)||+ (a||0)>=60||+(b||0)>=60){unresolved.push(token);continue;}
+ const lat=(+d+(+(a||0))/60)*(h==="S"?-1:1),lon=(+e+(+(b||0))/60)*(k==="W"?-1:1);
+ if(Math.abs(lat)>90||Math.abs(lon)>180){unresolved.push(token);continue;}
+ points.push({lat,lon,token,speed:speed||null,level:level||null});
+ }
+ return {points,unresolved};
+}
+const planned=L.featureGroup().addTo(map);let planData=null;
+const routeInput=document.querySelector("#route"),planStatus=document.querySelector("#planstatus"),exportPlan=document.querySelector("#exportplan");
+document.querySelector("#example").onclick=()=>{routeInput.value="DCT OPTIC Y84 TONIM DCT 3731S15656E 4003S16250E 4006S16300E 4126S16735E 4158S16950E 4242S17319E 4256S17420E 4304S17448E DCT DOPOM DCT 4524S17835W 4738S17302W/M084F370 4956S16637W 5145S16012W 5312S15156W 5325S14534W 5322S14213W 5319S13519W/N0496F370 5310S13100W 5257S12747W 5223S12215W 5206S12000W 5202S11931W 5122S11507W 5012S11000W 4919S10648W/N0497F390 4727S10103W 4706S10000W 4445S09349";};
+document.querySelector("#plot").onclick=()=>{
+ planned.clearLayers();planData=null;exportPlan.disabled=true;
+ const {points,unresolved}=parseRoute(routeInput.value);
+ let prev=null;const coords=[];
+ for(const p of points){let lon=p.lon;if(prev!==null){while(lon-prev>180)lon-=360;while(lon-prev< -180)lon+=360;}prev=lon;coords.push([p.lat,lon]);L.circleMarker([p.lat,lon],{radius:4,color:"#f59e0b"}).bindTooltip(p.token).addTo(planned);}
+ if(coords.length>1)L.polyline(coords,{color:"#f59e0b",dashArray:"7 7",weight:3}).addTo(planned);
+ if(coords.length)map.fitBounds(planned.getBounds(),{maxZoom:8});
+ planStatus.textContent=points.length+" coordinate fixes. "+(unresolved.length?"Unresolved or incomplete: "+unresolved.join(", "):"No unresolved tokens.");
+ if(points.length){planData={type:"FeatureCollection",features:points.map(p=>({type:"Feature",geometry:{type:"Point",coordinates:[p.lon,p.lat]},properties:{kind:"planned",token:p.token,speed:p.speed,level:p.level}}))};exportPlan.disabled=false;}
+};
+document.querySelector("#clearplan").onclick=()=>{planned.clearLayers();planData=null;exportPlan.disabled=true;planStatus.textContent="Planned route cleared.";};
+exportPlan.onclick=()=>{if(!planData)return;const url=URL.createObjectURL(new Blob([JSON.stringify(planData,null,2)],{type:"application/geo+json"}));const a=document.createElement("a");a.href=url;a.download="planned-route.geojson";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 </script></html>
