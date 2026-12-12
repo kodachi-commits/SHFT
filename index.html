@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SHFT | Southern Hemisphere Flight Tracker</title><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>body{margin:0;background:#101827;color:#eee;font:16px system-ui}header,section{padding:12px}#map{height:65vh;min-height:320px}summary{padding:10px;cursor:pointer}button,select,input,textarea{color-scheme:dark}header h1{margin:0}button,select,input{font:inherit;margin:5px;max-width:95%}a{color:#9cf}</style><header><h1>SHFT</h1>Southern Hemisphere Flight Tracker · development preview</header><details><summary>Manual track import and flight history</summary><section><label>Flight <select id="flight"></select></label><a id="history" target="_blank" rel="noopener">Open flight history</a><p>Import recorded GeoJSON LineString or MultiLineString tracks. No simulated routes are shown.</p><input type="file" id="file" accept=".json,.geojson" multiple><button id="clear">Clear tracks</button><div id="status" role="status">No recorded tracks loaded.</div></section></details><details><summary>Planned ICAO route</summary><section><h2>Planned ICAO route</h2><label for="route">Paste flight plan route</label><textarea id="route" rows="5" style="display:block;width:95%;font:inherit" placeholder="DCT 3731S15656E 4003S16250E"></textarea><button id="plot">Plot planned route</button><button id="example">Load example</button><button id="clearplan">Clear planned route</button><button id="exportplan" disabled>Export planned GeoJSON</button><p id="planstatus" role="status"></p><small>Orange dashed line: planned coordinate-to-coordinate preview, not ADS-B. Named fixes and airways are not resolved.</small></section></details><section><h2>Recorded ADS-B history</h2><label>UTC date <input type="date" id="archiveDate"></label><label>Show <select id="archiveFlight"><option value="all">All available flights</option></select></label><button id="loadArchive">Load recorded positions</button><label>Export <select id="archiveFormat"><option>geojson</option><option>csv</option><option>gpx</option><option>kml</option></select></label><button id="archiveExport" disabled>Download recorded positions</button><p id="archiveStats"></p><p id="archiveStatus" role="status">Loading archive…</p><small>Recorded positions only; gaps are not joined. Source: <a href="https://adsb.lol/">ADSB.lol</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>.</small></section><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SHFT | Southern Hemisphere Flight Tracker</title><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>body{margin:0;background:#101827;color:#eee;font:16px system-ui}header,section{padding:12px}#map{height:65vh;min-height:320px}summary{padding:10px;cursor:pointer}button,select,input,textarea{color-scheme:dark}header h1{margin:0}button,select,input{font:inherit;margin:5px;max-width:95%}a{color:#9cf}</style><header><h1>SHFT</h1>Southern Hemisphere Flight Tracker · development preview</header><details><summary>Manual track import and flight history</summary><section><label>Flight <select id="flight"></select></label><a id="history" target="_blank" rel="noopener">Open flight history</a><p>Import recorded GeoJSON LineString or MultiLineString tracks. No simulated routes are shown.</p><input type="file" id="file" accept=".json,.geojson" multiple><button id="clear">Clear tracks</button><div id="status" role="status">No recorded tracks loaded.</div></section></details><details><summary>Planned ICAO route</summary><section><h2>Planned ICAO route</h2><label for="route">Paste flight plan route</label><textarea id="route" rows="5" style="display:block;width:95%;font:inherit" placeholder="DCT 3731S15656E 4003S16250E"></textarea><button id="plot">Plot planned route</button><button id="example">Load example</button><button id="clearplan">Clear planned route</button><button id="exportplan" disabled>Export planned GeoJSON</button><p id="planstatus" role="status"></p><small>Orange dashed line: planned coordinate-to-coordinate preview, not ADS-B. Named fixes and airways are not resolved.</small></section></details><section><h2>Recorded ADS-B history</h2><label>UTC date <input type="date" id="archiveDate"></label><label>Show <select id="archiveFlight"><option value="all">All available flights</option></select></label><button id="loadArchive">Load recorded positions</button><label>Export <select id="archiveFormat"><option>geojson</option><option>csv</option><option>gpx</option><option>kml</option></select></label><button id="archiveExport" disabled>Download recorded positions</button><p id="archiveStats"></p><p id="archiveStatus" role="status">Loading archive…</p><small>Recorded positions only; gaps are not joined. Source: <a href="https://adsb.lol/">ADSB.lol</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>.</small></section><section><button id="globeToggle">Show globe</button><button data-globe-turn="-30">Rotate west</button><button data-globe-turn="30">Rotate east</button><small> Globe preview: geographic grid and recorded points only.</small></section><div id="map"></div><canvas id="globe" hidden style="width:100%;height:65vh;touch-action:none" aria-label="Rotatable globe of recorded ADS-B positions"></canvas><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>
 const flights="DTA745 DTA746 DTA747 DTA748 DTA749 DTA750 SAA222 SAA223 SAA280 SAA281 SAA7080 SAA7081 TAM8058 TAM8059 LAN800 LAN801 LAN804 LAN805 LAN806 LAN807 LAN8058 LAN8059 ANZ30 ANZ31 ANZ161 ANZ162 ANZ175 ANZ176 ANZ177 ANZ178 ANZ3180 ANZ3181 VOZ5020 VOZ5021 MAU440 MAU441 QFA27 QFA28 QFA63 QFA64 QFA321 QFA322 QFA5027 QFA5028".split(" ");
 const flight=document.querySelector("#flight"),historyLink=document.querySelector("#history"),status=document.querySelector("#status");flights.forEach(f=>flight.add(new Option(f,f)));function update(){historyLink.href="https://www.flightaware.com/live/flight/"+flight.value+"/history"}flight.onchange=update;update();
 const map=L.map("map",{preferCanvas:true}).setView([-48,0],2);L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap contributors",maxZoom:19}).addTo(map);const tracks=L.featureGroup().addTo(map);let count=0;const colors=["#ef4444","#2563eb","#16a34a","#9333ea","#f59e0b"];
@@ -50,7 +50,7 @@ exportButton.onclick=()=>{const format=document.querySelector("#archiveFormat").
 const yesterday=new Date(Date.now()-86400000).toISOString().slice(0,10);archiveDate.value=yesterday;archiveDate.max=yesterday;
 async function archiveJSON(path){const r=await fetch(path,{cache:"no-cache"});if(!r.ok)throw Error("HTTP "+r.status+" for "+path);return r.json();}
 async function loadArchive(reset=false){
- const request=++archiveRequest;archiveLayer.clearLayers();archiveFeatures=[];exportButton.disabled=true;stats.textContent="";archiveStatus.textContent="Loading recorded ADS-B positions…";
+ const request=++archiveRequest;archiveLayer.clearLayers();archiveFeatures=[];drawGlobe();exportButton.disabled=true;stats.textContent="";archiveStatus.textContent="Loading recorded ADS-B positions…";
  try{
  const date=archiveDate.value;if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error("Select a valid UTC date");
  const base="data/"+date+"/",manifest=await archiveJSON(base+"manifest.json");if(request!==archiveRequest)return;
@@ -69,7 +69,7 @@ async function loadArchive(reset=false){
  }catch(e){failed.push(name);}}));
  if(request!==archiveRequest)return;
  if(total){exportButton.disabled=false;const aircraft=new Set(archiveFeatures.map(f=>f.properties.icao));const times=archiveFeatures.map(f=>f.properties.timestamp);stats.textContent=aircraft.size+" aircraft · "+new Date(Math.min(...times)*1000).toISOString()+" to "+new Date(Math.max(...times)*1000).toISOString()+" (observed time span, not flight duration)";}
- if(total)map.fitBounds(archiveLayer.getBounds(),{maxZoom:7});
+ drawGlobe();if(total)map.fitBounds(archiveLayer.getBounds(),{maxZoom:7});
  archiveStatus.textContent=total.toLocaleString()+" recorded positions · "+date+" UTC"+(failed.length?" · Failed files: "+failed.join(", "):"")+(total?"":" · No positions loaded");
  }catch(e){if(request===archiveRequest)archiveStatus.textContent="Archive unavailable: "+e.message;}
 }
@@ -88,5 +88,32 @@ async function selectLatestArchive(){
  }
  if(request===archiveRequest)archiveStatus.textContent="No populated archive found in the previous 14 UTC days. Select a date to retry.";
 }
+
+// Orthographic globe: only observed points, no interpolation.
+const globe=document.querySelector("#globe"), globeButton=document.querySelector("#globeToggle"), ctx=globe.getContext("2d");
+let globeLon=0,globeLat=-45,drag=null;
+function projectGlobe(lat,lon,centerLat,centerLon){
+ const r=Math.PI/180,p=lat*r,d=(lon-centerLon)*r,c=centerLat*r;
+ return [Math.cos(p)*Math.sin(d),Math.cos(c)*Math.sin(p)-Math.sin(c)*Math.cos(p)*Math.cos(d),Math.sin(c)*Math.sin(p)+Math.cos(c)*Math.cos(p)*Math.cos(d)];
+}
+function drawGlobe(){
+ if(globe.hidden)return;
+ const w=globe.clientWidth,h=globe.clientHeight,dpr=Math.min(devicePixelRatio||1,2);
+ globe.width=w*dpr;globe.height=h*dpr;ctx.scale(dpr,dpr);
+ const radius=Math.min(w,h)*.46,x=w/2,y=h/2;
+ ctx.fillStyle="#16334b";ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);ctx.fill();
+ function plot(lat,lon,size,color){const [a,b,z]=projectGlobe(lat,lon,globeLat,globeLon);if(z<0)return;ctx.fillStyle=color;ctx.fillRect(x+a*radius-size/2,y-b*radius-size/2,size,size);}
+ for(let lat=-90;lat<=90;lat+=30)for(let lon=-180;lon<180;lon+=2)plot(lat,lon,1,"#52718a");
+ for(let lon=-180;lon<180;lon+=30)for(let lat=-90;lat<=90;lat+=2)plot(lat,lon,1,"#52718a");
+ const names=Array.from(archiveFlight.options).map(o=>o.value).filter(n=>n!=="all");
+ for(const f of archiveFeatures){const [lon,lat]=f.geometry.coordinates;if(Number.isFinite(lat)&&Number.isFinite(lon))plot(lat,lon,3,colors[Math.max(0,names.indexOf(f.properties.flight))%colors.length]);}
+}
+globeButton.onclick=()=>{globe.hidden=!globe.hidden;document.querySelector("#map").hidden=!globe.hidden;globeButton.textContent=globe.hidden?"Show globe":"Show flat map";if(globe.hidden)map.invalidateSize();else drawGlobe();};
+globe.onpointerdown=e=>{drag=[e.clientX,e.clientY];globe.setPointerCapture(e.pointerId);};
+globe.onpointermove=e=>{if(!drag)return;globeLon-=(e.clientX-drag[0])*.5;globeLat=Math.max(-90,Math.min(90,globeLat+(e.clientY-drag[1])*.5));drag=[e.clientX,e.clientY];drawGlobe();};
+globe.onpointerup=globe.onpointercancel=()=>{drag=null;};
+document.querySelectorAll("[data-globe-turn]").forEach(b=>b.onclick=()=>{globeLon+=Number(b.dataset.globeTurn);drawGlobe();});
+window.addEventListener("resize",drawGlobe);
+
 selectLatestArchive();
 </script></html>
