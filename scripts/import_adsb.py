@@ -43,6 +43,29 @@ def extract(day, archive, source):
     (out/"manifest.json").write_text(json.dumps({"date":str(day),"source":source,"license":"ODbL-1.0","trace_files":seen,"points":total,"matched_callsigns":sorted(by_flight)},indent=2))
     print(day,seen,total)
 
+def complete_day(day):
+    """Only skip a date if its manifest and all listed point files agree."""
+    out=pathlib.Path("data")/str(day)
+    try:
+        manifest=json.loads((out/"manifest.json").read_text())
+        names=manifest["matched_callsigns"]
+        if manifest["date"]!=str(day) or manifest["license"]!="ODbL-1.0" or manifest["trace_files"]<=0:
+            return False
+        if not isinstance(names,list) or len(set(names))!=len(names) or not set(names)<=FLIGHTS:
+            return False
+        total=0
+        for name in names:
+            obj=json.loads((out/(name+".geojson")).read_text())
+            if obj["type"]!="FeatureCollection" or not isinstance(obj["features"],list) or not obj["features"]:
+                return False
+            for feature in obj["features"]:
+                if feature["geometry"]["type"]!="Point" or feature["properties"]["flight"]!=name:
+                    return False
+            total+=len(obj["features"])
+        return total==manifest["points"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
 def main():
     import argparse
     p=argparse.ArgumentParser()
@@ -54,7 +77,7 @@ def main():
     failures=[]
     for i in reversed(range(args.days)):
         day=end-dt.timedelta(days=i)
-        if (pathlib.Path("data")/str(day)/"manifest.json").exists(): continue
+        if complete_day(day): continue
         repo=f"adsblol/globe_history_{day.year}"
         tag=f"v{day:%Y.%m.%d}-planes-readsb-prod-0"
         try:
