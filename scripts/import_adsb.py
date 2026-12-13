@@ -28,18 +28,20 @@ def extract(day, archive, source):
                 if not start<=t<start+86400 or not isinstance(lat,(int,float)) or not isinstance(lon,(int,float)) or not -90<=lat<=90 or not -180<=lon<=180: continue
                 points[(callsign,str(obj.get("icao","unknown")))].add((t,lat,lon))
     if not seen: raise RuntimeError("No recognized readsb trace files; archive format needs review")
-    features=[]
+    # Index once by callsign; retain the existing aircraft and timestamp ordering.
+    by_flight=defaultdict(list)
     for (flight,icao), rows in sorted(points.items()):
         for t,lat,lon in sorted(rows):
-            features.append({"type":"Feature","geometry":{"type":"Point","coordinates":[lon,lat]},"properties":{"flight":flight,"icao":icao,"timestamp":t}})
+            by_flight[flight].append({"type":"Feature","geometry":{"type":"Point","coordinates":[lon,lat]},"properties":{"flight":flight,"icao":icao,"timestamp":t}})
+    total=sum(map(len,by_flight.values()))
     out=pathlib.Path("data")/str(day)
     out.mkdir(parents=True,exist_ok=True)
     for flight in sorted(FLIGHTS):
-        f=[x for x in features if x["properties"]["flight"]==flight]
+        f=by_flight.get(flight)
         if f:
             (out/(flight+".geojson")).write_text(json.dumps({"type":"FeatureCollection","features":f},separators=(",",":")))
-    (out/"manifest.json").write_text(json.dumps({"date":str(day),"source":source,"license":"ODbL-1.0","trace_files":seen,"points":len(features),"matched_callsigns":sorted({x["properties"]["flight"] for x in features})},indent=2))
-    print(day,seen,len(features))
+    (out/"manifest.json").write_text(json.dumps({"date":str(day),"source":source,"license":"ODbL-1.0","trace_files":seen,"points":total,"matched_callsigns":sorted(by_flight)},indent=2))
+    print(day,seen,total)
 
 def main():
     import argparse
