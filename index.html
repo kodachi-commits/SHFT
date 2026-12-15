@@ -58,7 +58,7 @@ document.querySelector("#showEstimates").onchange=renderEstimates;
 // https://www.aeroroutes.com/eng/260721-qfnw26jnb
 // https://info.flightmapper.net/route/Qantas_QF_SYD_SCL
 const airportCoordinates={SYD:[-33.9461,151.1772],JNB:[-26.1337,28.2420],SCL:[-33.393,-70.7858]};
-const airportRoutes={QFA63:["SYD","JNB"],QFA64:["JNB","SYD"],QFA27:["SYD","SCL"]};
+const airportRoutes={QFA63:["SYD","JNB"],QFA64:["JNB","SYD"],QFA27:["SYD","SCL"],QFA28:["SCL","SYD"]};
 function airportPaths(){const selected=document.querySelector("#airportFlight").value;return Object.entries(airportRoutes).filter(([f])=>selected==="all"||selected===f).map(([flight,[a,b]])=>({flight,path:greatCircle(airportCoordinates[a],airportCoordinates[b]),label:flight+" "+a+"–"+b+" theoretical route"}));}
 const airportLayer=L.featureGroup().addTo(map);
 function renderAirportRoutes(){airportLayer.clearLayers();if(document.querySelector("#showAirportRoutes").checked)for(const g of airportPaths())for(const shift of [-360,0,360])L.polyline(g.path.map(([lat,lon])=>[lat,lon+shift]),{color:flightColor(g.flight),dashArray:"12 5 2 5",weight:3,opacity:.8}).bindTooltip(g.label).addTo(airportLayer);drawGlobe();}
