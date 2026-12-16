@@ -40,6 +40,9 @@ def extract(day, archive, source):
         f=by_flight.get(flight)
         if f:
             (out/(flight+".geojson")).write_text(json.dumps({"type":"FeatureCollection","features":f},separators=(",",":")))
+    # Remove obsolete configured-flight files only after successful extraction.
+    for flight in FLIGHTS - set(by_flight):
+        (out/(flight+".geojson")).unlink(missing_ok=True)
     (out/"manifest.json").write_text(json.dumps({"date":str(day),"source":source,"license":"ODbL-1.0","trace_files":seen,"points":total,"matched_callsigns":sorted(by_flight)},indent=2))
     print(day,seen,total)
 
@@ -52,6 +55,8 @@ def complete_day(day):
         if manifest["date"]!=str(day) or manifest["license"]!="ODbL-1.0" or manifest["trace_files"]<=0:
             return False
         if not isinstance(names,list) or len(set(names))!=len(names) or not set(names)<=FLIGHTS:
+            return False
+        if {p.stem for p in out.glob("*.geojson")} & FLIGHTS != set(names):
             return False
         total=0
         for name in names:
