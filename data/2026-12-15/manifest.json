@@ -1,0 +1,27 @@
+{
+  "date": "2026-12-15",
+  "source": "https://github.com/adsblol/globe_history_2026/releases/tag/v2026.12.15-planes-readsb-prod-0",
+  "license": "ODbL-1.0",
+  "trace_files": 64426,
+  "points": 14354,
+  "matched_callsigns": [
+    "ANZ175",
+    "ANZ176",
+    "DTA748",
+    "LAN800",
+    "LAN801",
+    "LAN804",
+    "LAN805",
+    "MAU440",
+    "MAU441",
+    "QFA27",
+    "QFA28",
+    "QFA63",
+    "QFA64",
+    "SAA223",
+    "SAA280",
+    "SAA281",
+    "TAM8058",
+    "TAM8059"
+  ]
+}
