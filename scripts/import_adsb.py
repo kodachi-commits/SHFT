@@ -66,6 +66,16 @@ def complete_day(day):
             for feature in obj["features"]:
                 if feature["geometry"]["type"]!="Point" or feature["properties"]["flight"]!=name:
                     return False
+                coords=feature["geometry"]["coordinates"]
+                if not isinstance(coords,list) or len(coords)!=2:
+                    return False
+                lon,lat=coords
+                t=feature["properties"]["timestamp"]
+                start=dt.datetime.combine(day,dt.time(),dt.timezone.utc).timestamp()
+                if any(type(v) not in (int,float) for v in (lon,lat,t)):
+                    return False
+                if not (-180<=lon<=180 and -90<=lat<=90 and start<=t<start+86400):
+                    return False
             total+=len(obj["features"])
         return total==manifest["points"]
     except (OSError, ValueError, KeyError, TypeError):
